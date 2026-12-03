@@ -512,6 +512,7 @@ def main():
             continue
         if options.test:
             if options.test in attacker.wafdetections:
+                attacker.attackres = attacker.centralAttack()
                 waf = attacker.wafdetections[options.test](attacker)
                 if waf:
                     print('[+] The site %s%s%s is behind %s%s%s WAF.' % (B, target, E, C, options.test, E))
