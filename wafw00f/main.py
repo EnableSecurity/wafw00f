@@ -58,7 +58,7 @@ class WAFW00F(waftoolsengine):
 
     def nonExistent(self):
         return self.Request(
-            path=self.path + str(random.randrange(100, 999)) + '.html'
+            path=self.path.rstrip('/') + '/' + str(random.randrange(100, 999)) + '.html'
         )
 
     def xssAttack(self):
@@ -79,7 +79,7 @@ class WAFW00F(waftoolsengine):
 
     def lfiAttack(self):
         return self.Request(
-            path=self.path + self.lfistring
+            path=self.path.rstrip('/') + '/' + self.lfistring
         )
 
     def centralAttack(self):
@@ -411,7 +411,7 @@ def main():
 
     # Windows based systems do not support ANSI sequences,
     # hence not displaying them.
-    if not options.colors or 'win' in sys.platform:
+    if not options.colors or sys.platform.startswith(('win', 'cygwin')):
         Color.disable()
 
     print(randomArt())
@@ -460,7 +460,7 @@ def main():
                         log.critical('JSON file %s did not contain well-formed JSON', options.input)
                         sys.exit(1)
                 log.info('Found: %s urls to check.' %(len(urls)))
-                targets = [ item['url'] for item in urls ]
+                targets = [ item['url'] if isinstance(item, dict) else item for item in urls ]
             elif options.input.endswith('.csv'):
                 columns = defaultdict(list)
                 with open(options.input) as f:
@@ -472,6 +472,8 @@ def main():
             else:
                 with open(options.input) as f:
                     targets = [x for x in f.read().splitlines()]
+            # Blank lines and # comments in a target list are not targets.
+            targets = [t.strip() for t in targets if t and t.strip() and not t.strip().startswith('#')]
         except FileNotFoundError:
             log.error('File %s could not be read. No targets loaded.', options.input)
             sys.exit(1)
@@ -489,7 +491,7 @@ def main():
             sys.exit(1)
     results = []
     for target in targets:
-        if not target.startswith('http'):
+        if not re.match(r'https?://', target, re.I):
             log.info('The url %s should start with http:// or https:// .. fixing (might make this unusable)' % target)
             target = 'https://' + target
         print('[*] Checking %s' % target)
@@ -519,7 +521,8 @@ def main():
                     print('[-] WAF %s was not detected on %s' % (options.test, target))
             else:
                 print('[-] WAF %s was not found in our list\r\nUse the --list option to see what is available' % options.test)
-            return
+                return
+            continue
         waf, xurl = attacker.identwaf(options.findall)
         log.info('Identified WAF: %s' % waf)
         if len(waf) > 0:
@@ -538,6 +541,9 @@ def main():
                 print('[-] No WAF detected by the generic detection')
                 results.append(buildResultRecord(target, None, None))
         print('[~] Number of requests: %s' % attacker.requestnumber)
+    if options.test:
+        # -t only reports per target above, it has no results to export.
+        return
     #print table of results
     if len(results) > 0:
         log.info('Found: %s matches.' % (len(results)))
