@@ -16,7 +16,7 @@ def is_waf(self):
     return False
 
 def check_schema_01(self):
-    if not self.matchContent('//globalurl.fortinet.net'):
+    if not self.matchContent(r'//globalurl\.fortinet\.net'):
         return False
 
     if not self.matchContent('FortiGate Application Control'):
@@ -31,7 +31,7 @@ def check_schema_02(self):
     if not self.matchContent('Event ID'):
         return False
 
-    if not self.matchContent('//globalurl.fortinet.net'):
+    if not self.matchContent(r'//globalurl\.fortinet\.net'):
         return False
 
     return True

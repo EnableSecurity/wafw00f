@@ -129,9 +129,10 @@ class WAFW00F(waftoolsengine):
         try:
             # Testing for no user-agent response. Detects almost all WAFs out there.
             resp1, _ = self.performCheck(self.normalRequest)
-            if 'User-Agent' in self.headers:
-                self.headers.pop('User-Agent')  # Deleting the user-agent key from object not dict.
-            resp3 = self.customRequest(headers=self.headers)
+            # Probe without a User-Agent on a copy: self.headers is shared with the caller
+            # and with every later request, which must keep their User-Agent.
+            noua = {k: v for k, v in self.headers.items() if k.lower() != 'user-agent'}
+            resp3 = self.customRequest(headers=noua)
             if resp3 is not None and resp1 is not None:
                 if resp1.status_code != resp3.status_code:
                     self.log.info('Server returned a different response when request didn\'t contain the User-Agent header.')
@@ -141,7 +142,7 @@ class WAFW00F(waftoolsengine):
                     reason += ' while the response code to a modified request is "%s"' % resp3.status_code
                     self.knowledge['generic']['reason'] = reason
                     self.knowledge['generic']['found'] = True
-                    return True
+                    return resp3.url
 
             # Testing the status code upon sending a xss attack
             resp2, xss_url = self.performCheck(self.xssAttack)
@@ -186,7 +187,8 @@ class WAFW00F(waftoolsengine):
                 normalserver = resp1.headers.get('Server')
             if response is not None and 'server' in response.headers:
                 attackresponse_server = response.headers.get('Server')
-            if attackresponse_server != normalserver:
+            # without an attack response there is nothing to compare the header against
+            if response is not None and attackresponse_server != normalserver:
                 self.log.info('Server header changed, WAF possibly detected')
                 self.log.debug('Attack response: %s' % attackresponse_server)
                 self.log.debug('Normal response: %s' % normalserver)
@@ -195,7 +197,7 @@ class WAFW00F(waftoolsengine):
                 reason += ' while the server header a response to an attack is "%s",' % attackresponse_server
                 self.knowledge['generic']['reason'] = reason
                 self.knowledge['generic']['found'] = True
-                return True
+                return response.url
 
         # If at all request doesn't go, press F
         except RequestBlocked:
@@ -218,7 +220,9 @@ class WAFW00F(waftoolsengine):
             # set-cookie can have multiple headers, python gives it to us
             # concatinated with a comma
             if header == 'Set-Cookie':
-                headervals = headerval.split(', ')
+                # joined with ', ' by requests, but Expires dates contain ', ' too:
+                # only split where the next piece starts a new name=value pair
+                headervals = re.split(r',\s*(?=[^\s;,=]+=)', headerval)
             else:
                 headervals = [headerval]
             for headerval in headervals:
@@ -271,8 +275,8 @@ class WAFW00F(waftoolsengine):
     for plugin_module in plugin_dict.values():
         wafdetections[plugin_module.NAME] = plugin_module.is_waf
     # Check for prioritized ones first, then check those added externally
-    checklist = wafdetectionsprio
-    checklist += list(set(wafdetections.keys()) - set(checklist))
+    checklist = list(wafdetectionsprio)
+    checklist += sorted(set(wafdetections.keys()) - set(checklist))
 
     def identwaf(self, findall=False):
         detected = list()
@@ -321,6 +325,8 @@ def getTextResults(res=[]):
     # newer columns can be added to this tuple below
     keys = ('detected')
     res = [({key: ba[key] for key in ba if key not in keys}) for ba in res]
+    if not res:
+        return []
     rows = []
     for dk in res:
         p = [str(x) for _, x in dk.items()]
@@ -536,7 +542,9 @@ def main():
                 log.info('Generic Detection: %s' % attacker.knowledge['generic']['reason'])
                 print('[*] The site %s seems to be behind a WAF or some sort of security solution' % target)
                 print('[~] Reason: %s' % attacker.knowledge['generic']['reason'])
-                results.append(buildResultRecord(target, 'generic', generic_url))
+                # RequestBlocked reports True: there is no trigger URL to record then
+                results.append(buildResultRecord(target, 'generic',
+                                                 generic_url if isinstance(generic_url, str) else None))
             else:
                 print('[-] No WAF detected by the generic detection')
                 results.append(buildResultRecord(target, None, None))

@@ -18,7 +18,7 @@ def is_waf(self):
 
 
 def check_schema_01(self):
-    if not self.matchContent(r'href="http(s)?.\/\/wpmudev.com\/.{0,15}?'):
+    if not self.matchContent(r'href="http(s)?.\/\/wpmudev\.com\/.{0,15}?'):
         return False
 
     if not self.matchContent(r'Click on the Logs tab, then the WAF Log.'):
