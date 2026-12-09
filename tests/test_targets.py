@@ -91,5 +91,8 @@ class TestColors:
             monkeypatch.setattr(Color, name, f'\033[1;{code}m')
         monkeypatch.setattr(Color, 'E', '\033[0m')
         monkeypatch.setattr(sys, 'platform', 'darwin')
+        # wo0f is plain ASCII; pin the banner to a colored art so the
+        # assertion does not depend on the random choice.
+        monkeypatch.setattr('wafw00f.lib.asciiarts.randint', lambda a, b: 0)
         run(monkeypatch, ['https://a.example/'])
         assert '\033[' in capsys.readouterr().out
