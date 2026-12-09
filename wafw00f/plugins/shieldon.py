@@ -17,7 +17,7 @@ def is_waf(self):
     if check_schema_03(self):
         return True
 
-    if self.matchHeader((r'[Xx]-[Pp]rotected-[Bb]y', 'shieldon.io')):
+    if self.matchHeader(('X-Protected-By', r'shieldon\.io')):
         return True
 
     return False

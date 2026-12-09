@@ -168,3 +168,40 @@ class TestPathPreservation:
         url = responses.calls[0].request.url
         assert '../../etc/passwd' in url
         assert 'key=val' in url
+
+
+class TestTargetWithPath:
+    """Attack requests go to the target's own path, not to the path twice."""
+
+    def _urls(self, target, path):
+        import re
+        from wafw00f.main import WAFW00F
+        with responses.RequestsMock(assert_all_requests_are_fired=False) as rsps:
+            rsps.add(responses.GET, re.compile('.*'), body='ok')
+            waf = WAFW00F(target, path=path)
+            waf.xssAttack()
+            waf.lfiAttack()
+            waf.nonExistent()
+            return [c.request.url for c in rsps.calls][1:]
+
+    def test_path_is_not_repeated(self):
+        xss, lfi, missing = self._urls('https://example.com/a/b/', '/a/b/')
+        assert xss.startswith('https://example.com/a/b/?')
+        assert lfi == 'https://example.com/a/b/../../etc/passwd'
+        assert missing.startswith('https://example.com/a/b/')
+        assert missing.endswith('.html')
+        assert '/a/b/a/b' not in missing
+
+    def test_path_without_trailing_slash_gets_a_separator(self):
+        xss, lfi, missing = self._urls('https://example.com/app', '/app')
+        assert lfi == 'https://example.com/app/../../etc/passwd'
+        assert missing.startswith('https://example.com/app/')
+
+    def test_target_query_is_not_pasted_into_the_path(self):
+        xss, lfi, missing = self._urls('https://example.com/app?id=1', '/app')
+        assert '?id=1/app' not in xss + lfi + missing
+        assert lfi == 'https://example.com/app/../../etc/passwd'
+
+    def test_host_only_target_is_unchanged(self):
+        xss, lfi, missing = self._urls('https://example.com', '')
+        assert lfi == 'https://example.com/../../etc/passwd'

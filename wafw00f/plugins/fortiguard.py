@@ -18,7 +18,7 @@ def check_schema(self):
     if self.matchContent('FortiGuard Intrusion Prevention'):
         return True
 
-    if self.matchContent('//globalurl.fortinet.net'):
+    if self.matchContent(r'//globalurl\.fortinet\.net'):
         return True
 
     return False

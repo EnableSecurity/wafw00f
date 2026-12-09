@@ -52,6 +52,33 @@ class waftoolsengine:
         else:
             self.headers = copy(def_headers) #copy object by value not reference. Fix issue #90
 
+    def _read_body(self, req):
+        # Read only up to MAX_RESPONSE_SIZE to avoid hanging on streaming responses
+        # (e.g., audio streams) - see issue #246
+        # Also enforce timeout during reading to handle slow streaming servers
+        chunks = []
+        bytes_read = 0
+        start_time = time.time()
+        try:
+            for chunk in req.iter_content(chunk_size=8192):
+                chunks.append(chunk)
+                bytes_read += len(chunk)
+                if bytes_read >= MAX_RESPONSE_SIZE:
+                    break
+                # Check if we've exceeded the timeout during reading
+                if time.time() - start_time > self.timeout:
+                    self.log.debug('Timeout reached during response body reading')
+                    break
+        finally:
+            # an early break leaves the connection open: close it
+            req.close()
+        req._content = b''.join(chunks)
+        req._content_consumed = True
+        self.log.info('Request Succeeded')
+        self.log.debug('Headers: %s\n' % req.headers)
+        self.log.debug('Content: %s\n' % req.content)
+        return req
+
     def Request(self, headers=None, path=None, params={}, delay=0):
         try:
             time.sleep(delay)
@@ -60,7 +87,13 @@ class waftoolsengine:
             else: h = headers
 
             # Create the url manually to avoid path normalization
-            url = self.target if path is None else self.target.rstrip('/') + '/' + path.lstrip('/')
+            if path is None:
+                url = self.target
+            else:
+                # path is absolute on the host (WAFW00F passes the target's own
+                # path), so it replaces the target's path instead of extending it.
+                target = urlparse(self.target)
+                url = '%s://%s/%s' % (target.scheme, target.netloc, path.lstrip('/'))
             prepared = requests.Request('GET', url, headers=h,
                                         params=params or {}).prepare()
 
@@ -77,28 +110,14 @@ class waftoolsengine:
             else:
                 prepared.url = url
 
-            req = requests.Session().send(prepared, proxies=self.proxies, timeout=self.timeout,
-                    allow_redirects=self.allowredir, verify=False, stream=True)
-
-            # Read only up to MAX_RESPONSE_SIZE to avoid hanging on streaming responses
-            # (e.g., audio streams) - see issue #246
-            # Also enforce timeout during reading to handle slow streaming servers
-            chunks = []
-            bytes_read = 0
-            start_time = time.time()
-            for chunk in req.iter_content(chunk_size=8192):
-                chunks.append(chunk)
-                bytes_read += len(chunk)
-                if bytes_read >= MAX_RESPONSE_SIZE:
-                    break
-                # Check if we've exceeded the timeout during reading
-                if time.time() - start_time > self.timeout:
-                    self.log.debug('Timeout reached during response body reading')
-                    break
-            req._content = b''.join(chunks)
-            self.log.info('Request Succeeded')
-            self.log.debug('Headers: %s\n' % req.headers)
-            self.log.debug('Content: %s\n' % req.content)
+            session = requests.Session()
+            try:
+                req = session.send(prepared, proxies=self.proxies, timeout=self.timeout,
+                        allow_redirects=self.allowredir, verify=False, stream=True)
+                req = self._read_body(req)
+            finally:
+                # release the pooled sockets, one Session is created per request
+                session.close()
             self.requestnumber += 1
             return req
         except requests.exceptions.RequestException as e:
