@@ -60,7 +60,13 @@ class waftoolsengine:
             else: h = headers
 
             # Create the url manually to avoid path normalization
-            url = self.target if path is None else self.target.rstrip('/') + '/' + path.lstrip('/')
+            if path is None:
+                url = self.target
+            else:
+                # path starts at the root of the host, so it replaces the
+                # path of the target instead of being appended to it
+                target = urlparse(self.target)
+                url = '%s://%s/%s' % (target.scheme, target.netloc, path.lstrip('/'))
             prepared = requests.Request('GET', url, headers=h,
                                         params=params or {}).prepare()
 
