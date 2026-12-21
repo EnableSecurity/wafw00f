@@ -188,12 +188,12 @@ class TestCliChain(unittest.TestCase):
             fh.write(text)
         return path
 
-    def _run_cli(self, header_path, out_name):
+    def _run_cli(self, header_path, out_name, targets=(TARGET,)):
         out_path = os.path.join(self.tmp, out_name)
         argv = ['wafw00f', '--no-colors']
         if header_path is not None:
             argv += ['--headers', header_path]
-        argv += ['-o', out_path, TARGET]
+        argv += ['-o', out_path] + list(targets)
 
         captured = []
         buf = io.StringIO()
@@ -254,6 +254,23 @@ class TestCliChain(unittest.TestCase):
         captured, code, _, _ = self._run_cli(missing, 'missing.json')
         self.assertNotEqual(code, 0, 'missing --headers file must fail')
         self.assertEqual(captured, [], 'no request should be sent')
+
+    def test_cli_custom_user_agent_reaches_every_target(self):
+        # Generic detection drops the User-Agent for one request.  That must
+        # not remove it from the headers used for the targets that follow.
+        hdr = self._write('User-Agent: Wafw00fProbe/1.0\n'
+                          'X-Api-Key: abc123\n', 'agent.txt')
+        second = 'https://example.org'
+        captured, code, out, _ = self._run_cli(hdr, 'agent.json',
+                                               targets=(TARGET, second))
+        self.assertEqual(code, 0, out)
+        to_second = [sent['headers'] for sent in captured
+                     if sent['url'].startswith(second)]
+        self.assertTrue(to_second, 'no request was sent to the second target')
+        self.assertEqual(to_second[0].get('X-Api-Key'), 'abc123')
+        self.assertEqual(to_second[0].get('User-Agent'), 'Wafw00fProbe/1.0',
+                         'the custom User-Agent was lost after the first '
+                         'target: %r' % (sorted(to_second[0]),))
 
 
 if __name__ == '__main__':

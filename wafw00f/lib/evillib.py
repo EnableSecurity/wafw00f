@@ -48,7 +48,9 @@ class waftoolsengine:
         self.log = logging.getLogger('wafw00f')
         self.timeout = timeout
         if head:
-            self.headers = head
+            # Copy custom headers too: the caller reuses one dict for every
+            # target, and generic detection removes the User-Agent from it.
+            self.headers = copy(head)
         else:
             self.headers = copy(def_headers) #copy object by value not reference. Fix issue #90
 
