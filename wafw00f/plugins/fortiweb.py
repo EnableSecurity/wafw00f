@@ -20,6 +20,9 @@ def is_waf(self):
 def check_schema_01(self):
     if self.matchCookie(r'^FORTIWAFSID='):
         return True
+        
+    if self.matchCookie(r'^cookiesession1='):
+        return True
 
     if self.matchContent('.fgd_icon'):
         return True
