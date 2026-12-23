@@ -191,3 +191,16 @@ class TestPathPreservation:
         assert urls[0] == 'https://example.com/app/'
         assert urls[1].startswith('https://example.com/app/?')
         assert urls[2] == 'https://example.com/app/../../etc/passwd'
+
+    @responses.activate
+    def test_path_defaults_to_the_target_path(self):
+        """Test attacks use the path of the target when no path is given."""
+        from wafw00f.main import WAFW00F
+        responses.add(responses.GET, re.compile(r'https://example\.com/.*'), status=200)
+        engine = WAFW00F('https://example.com/app/')
+        engine.xssAttack()
+        engine.lfiAttack()
+        urls = [call.request.url for call in responses.calls]
+        assert urls[1].startswith('https://example.com/app/?')
+        assert urls[2] == 'https://example.com/app/../../etc/passwd'
+        assert waftoolsengine(target='https://example.com').path == '/'

@@ -33,7 +33,7 @@ class WAFW00F(waftoolsengine):
     rcestring = r'/bin/cat /etc/passwd; ping 127.0.0.1; curl google.com'
     xxestring = r'<!ENTITY xxe SYSTEM "file:///etc/shadow">]><pwn>&hack;</pwn>'
 
-    def __init__(self, target='www.example.com', debuglevel=0, path='/',
+    def __init__(self, target='www.example.com', debuglevel=0, path=None,
                  followredirect=True, extraheaders={}, proxies=None, timeout=7):
 
         self.log = logging.getLogger('wafw00f')
