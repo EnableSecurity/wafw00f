@@ -105,6 +105,7 @@ $ wafw00f -l
   Comodo cWatch                    Comodo CyberSecurity
   CrawlProtect                     Jean-Denis Brun
   DDoS-GUARD                       DDOS-GUARD CORP.
+  DuEdge                           Baidu
   DOSarrest                        DOSarrest Internet Security
   DataPower                        IBM
   DenyALL                          Rohde & Schwarz CyberSecurity
@@ -120,6 +121,7 @@ $ wafw00f -l
   FortiGate                        Fortinet
   FortiGuard                       Fortinet
   FortiWeb                         Fortinet
+  GTMC WAF                         GTMC
   GoDaddy Website Protection       GoDaddy
   Google Cloud App Armor           Google Cloud
   Greywizard                       Grey Wizard
@@ -133,6 +135,7 @@ $ wafw00f -l
   Janusec Application Gateway      Janusec
   Jiasule                          Jiasule
   KS-WAF                           KnownSec
+  Kuipernet                        ASTSoft
   Kemp LoadMaster                  Progress Software
   KeyCDN                           KeyCDN
   Kona SiteDefender                Akamai
@@ -155,6 +158,7 @@ $ wafw00f -l
   NullDDoS Protection              NullDDoS
   OnMessage Shield                 BlackBaud
   Open-Resty Lua Nginx             FLOSS
+  OpenRASP                         Baidu
   Oracle Cloud                     Oracle
   PT Application Firewall          Positive Technologies
   Palo Alto Next Gen Firewall      Palo Alto Networks
@@ -177,6 +181,7 @@ $ wafw00f -l
   Safedog                          SafeDog
   Safeline                         Chaitin Tech.
   Scutum                           Secure Sky Technology Inc.
+  Sniper WAF                       Wins
   SecKing                          SecKing
   SecuPress WP Security            SecuPress
   Secure Entry                     United Security Providers
@@ -203,6 +208,7 @@ $ wafw00f -l
   UTM Web Protection               Sophos
   Variti                           Variti
   Varnish                          OWASP
+  Varnish Security Firewall        Varnish Cache Project
   Vercel WAF                       Vercel
   Viettel                          Cloudrity
   VirusDie                         VirusDie LLC
