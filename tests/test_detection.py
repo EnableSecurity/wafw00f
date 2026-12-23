@@ -134,6 +134,40 @@ class TestAWSWAFDetection:
         assert awswaf.is_waf(waf)
 
 
+class TestShieldonDetection:
+    """Tests for Shieldon Firewall detection."""
+
+    @responses.activate
+    def test_detect_shieldon_by_header(self):
+        """Test detecting Shieldon by X-Protected-By header.
+
+        Regression test: the matchHeader call in shieldon.py previously had
+        its arguments swapped (a regex meant for the header value sat in the
+        header-name slot, which matchHeader treats as a literal dict key),
+        so this header-based signature could never fire regardless of what
+        the server actually sent.
+        """
+        responses.add(
+            responses.GET,
+            'https://example.com',
+            headers={'X-Protected-By': 'shieldon.io'},
+            status=200
+        )
+        responses.add(
+            responses.GET,
+            'https://example.com',
+            headers={'X-Protected-By': 'shieldon.io'},
+            status=200
+        )
+
+        waf = WAFW00F(target='https://example.com')
+        waf.rq = waf.Request()
+        waf.attackres = waf.Request()
+
+        from wafw00f.plugins import shieldon
+        assert shieldon.is_waf(waf)
+
+
 class TestNoWAFDetection:
     """Tests for when no WAF is detected."""
 
