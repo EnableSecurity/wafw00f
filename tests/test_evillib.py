@@ -1,5 +1,7 @@
 """Tests for the evillib module."""
 
+import re
+
 import pytest
 import responses
 from wafw00f.lib.evillib import waftoolsengine, MAX_RESPONSE_SIZE
@@ -168,3 +170,37 @@ class TestPathPreservation:
         url = responses.calls[0].request.url
         assert '../../etc/passwd' in url
         assert 'key=val' in url
+
+    @responses.activate
+    def test_path_replaces_the_target_path(self):
+        """Test a path is not appended to a target that already has one."""
+        responses.add(responses.GET, re.compile(r'https://example\.com/.*'), status=200)
+        engine = waftoolsengine(target='https://example.com/app/')
+        engine.Request(path='/app/', params={'key': 'val'})
+        assert responses.calls[0].request.url == 'https://example.com/app/?key=val'
+
+    @responses.activate
+    def test_attack_requests_use_the_target_path(self):
+        """Test attacks are sent to the path of the target url."""
+        from wafw00f.main import WAFW00F
+        responses.add(responses.GET, re.compile(r'https://example\.com/.*'), status=200)
+        engine = WAFW00F('https://example.com/app/', path='/app/')
+        engine.xssAttack()
+        engine.lfiAttack()
+        urls = [call.request.url for call in responses.calls]
+        assert urls[0] == 'https://example.com/app/'
+        assert urls[1].startswith('https://example.com/app/?')
+        assert urls[2] == 'https://example.com/app/../../etc/passwd'
+
+    @responses.activate
+    def test_path_defaults_to_the_target_path(self):
+        """Test attacks use the path of the target when no path is given."""
+        from wafw00f.main import WAFW00F
+        responses.add(responses.GET, re.compile(r'https://example\.com/.*'), status=200)
+        engine = WAFW00F('https://example.com/app/')
+        engine.xssAttack()
+        engine.lfiAttack()
+        urls = [call.request.url for call in responses.calls]
+        assert urls[1].startswith('https://example.com/app/?')
+        assert urls[2] == 'https://example.com/app/../../etc/passwd'
+        assert waftoolsengine(target='https://example.com').path == '/'

@@ -36,12 +36,13 @@ MAX_RESPONSE_SIZE = 100 * 1024
 class waftoolsengine:
     def __init__(
         self, target='https://example.com', debuglevel=0,
-        path='/', proxies=None, redir=True, head=None, timeout=7
+        path=None, proxies=None, redir=True, head=None, timeout=7
     ):
         self.target = target
         self.debuglevel = debuglevel
         self.requestnumber = 0
-        self.path = path
+        # Default to the path of the target, so attacks go to the page asked for
+        self.path = (urlparse(target).path or '/') if path is None else path
         self.redirectno = 0
         self.allowredir = redir
         self.proxies = proxies
@@ -60,7 +61,13 @@ class waftoolsengine:
             else: h = headers
 
             # Create the url manually to avoid path normalization
-            url = self.target if path is None else self.target.rstrip('/') + '/' + path.lstrip('/')
+            if path is None:
+                url = self.target
+            else:
+                # path starts at the root of the host, so it replaces the
+                # path of the target instead of being appended to it
+                target = urlparse(self.target)
+                url = '%s://%s/%s' % (target.scheme, target.netloc, path.lstrip('/'))
             prepared = requests.Request('GET', url, headers=h,
                                         params=params or {}).prepare()
 
