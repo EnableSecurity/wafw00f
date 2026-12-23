@@ -523,7 +523,9 @@ def main():
                     print('[-] WAF %s was not detected on %s' % (options.test, target))
             else:
                 print('[-] WAF %s was not found in our list\r\nUse the --list option to see what is available' % options.test)
-            return
+                return
+            # Go on to the next target instead of stopping after the first one
+            continue
         waf, xurl = attacker.identwaf(options.findall)
         log.info('Identified WAF: %s' % waf)
         if len(waf) > 0:
@@ -542,6 +544,9 @@ def main():
                 print('[-] No WAF detected by the generic detection')
                 results.append(buildResultRecord(target, None, None))
         print('[~] Number of requests: %s' % attacker.requestnumber)
+    if options.test:
+        # -t prints its verdict for each target above and has no results to export
+        return
     #print table of results
     if len(results) > 0:
         log.info('Found: %s matches.' % (len(results)))
