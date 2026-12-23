@@ -20,7 +20,7 @@ def is_waf(self):
     if self.matchCookie(r'^BN[IE]S_.*?='):
         return True
 
-    if self.matchContent(r'Barracuda.Networks'):
+    if self.matchContent(r'Barracuda.Networks,? Inc\b'):
         return True
 
     return False
