@@ -18,9 +18,6 @@ def is_waf(self):
 
 
 def check_schema_01(self):
-    if self.matchContent(r'www\.sophos\.com'):
-        return True
-
     if self.matchContent(r'Powered by.?(Sophos)? UTM Web Protection'):
         return True
 
