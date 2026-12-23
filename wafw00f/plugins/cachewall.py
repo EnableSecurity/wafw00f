@@ -8,12 +8,6 @@ NAME = 'CacheWall (Varnish)'
 
 
 def is_waf(self):
-    if self.matchHeader(('Server', 'Varnish')):
-        return True
-
-    if self.matchHeader(('X-Varnish', '.+')):
-        return True
-
     if self.matchHeader(('X-Cachewall-Action', '.+?')):
         return True
 
@@ -23,10 +17,8 @@ def is_waf(self):
     if self.matchContent(r'security by cachewall'):
         return True
 
-    if self.matchContent(r'403 naughty.{0,10}?not nice!'):
-        return True
-
-    if self.matchContent(r'varnish cache server'):
+    # CacheWall was formerly released as xVarnish
+    if self.matchContent(r'Request rejected by xVarnish\-WAF'):
         return True
 
     return False

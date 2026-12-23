@@ -8,7 +8,9 @@ NAME = 'Varnish (OWASP)'
 
 
 def is_waf(self):
-    if self.matchContent(r'Request rejected by xVarnish\-WAF'):
+    # OWASP VFW blocks with: error 403 "VFW: <threat>", which Varnish
+    # renders in the title of its default error page
+    if self.matchContent(r'<title>403 VFW: '):
         return True
 
     return False
