@@ -1,8 +1,10 @@
 """Integration tests for WAF detection."""
 
+import sys
+
 import pytest
 import responses
-from wafw00f.main import WAFW00F
+from wafw00f.main import WAFW00F, main
 
 
 class TestCloudflareDetection:
@@ -218,3 +220,47 @@ class TestAnubisDetection:
 
         from wafw00f.plugins import anubis
         assert anubis.is_waf(waf)
+
+
+class TestTestOption:
+    """Tests for the -t/--test option."""
+
+    # Armor Defense is only recognisable from the attack response, so -t can only
+    # report it once the attack response has been fetched.
+    ARMOR_BODY = '<html><body>Blocked by Website Protection from Armor</body></html>'
+
+    def _run(self, monkeypatch, argv):
+        monkeypatch.setattr(sys, 'argv', ['wafw00f'] + argv)
+        main()
+
+    @responses.activate
+    def test_test_option_uses_attack_response(self, monkeypatch, capsys):
+        """Test that -t reports a signature taken from the attack response."""
+        responses.add(
+            responses.GET,
+            'https://example.com/',
+            body=self.ARMOR_BODY,
+            headers={'Server': 'nginx'},
+            status=403
+        )
+
+        self._run(monkeypatch, ['-t', 'Armor Defense (Armor)', 'https://example.com'])
+
+        out = capsys.readouterr().out
+        assert 'is behind' in out
+        assert 'was not detected' not in out
+
+    @responses.activate
+    def test_test_option_still_reports_normal_response_signature(self, monkeypatch, capsys):
+        """Test that -t keeps reporting signatures taken from the normal response."""
+        responses.add(
+            responses.GET,
+            'https://example.com/',
+            headers={'Server': 'cloudflare'},
+            status=200
+        )
+
+        self._run(monkeypatch, ['-t', 'Cloudflare (Cloudflare Inc.)', 'https://example.com'])
+
+        out = capsys.readouterr().out
+        assert 'is behind' in out
