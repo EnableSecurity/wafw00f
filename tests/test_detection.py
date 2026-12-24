@@ -3,6 +3,7 @@
 import sys
 
 import pytest
+import requests
 import responses
 from wafw00f.main import WAFW00F, main
 
@@ -164,6 +165,31 @@ class TestNoWAFDetection:
         assert not cloudflare.is_waf(waf)
         assert not fastly.is_waf(waf)
         assert not awswaf.is_waf(waf)
+
+
+class TestBlockedAttackRequest:
+    """The connection is closed when the attack is sent."""
+
+    def _identify(self, headers):
+        def answer(request):
+            if 'passwd' in request.url:
+                raise requests.exceptions.ConnectionError('Connection reset by peer')
+            return 200, headers, 'Hello World'
+
+        responses.add_callback(responses.GET, 'https://example.com/', callback=answer)
+        waf = WAFW00F(target='https://example.com/')
+        return waf, waf.identwaf(findall=True)
+
+    @responses.activate
+    def test_waf_of_normal_response_is_identified(self):
+        _, result = self._identify({'Server': 'cloudflare', 'CF-RAY': '1234567890abcdef-LAX'})
+        assert result == (['Cloudflare (Cloudflare Inc.)'], None)
+
+    @responses.activate
+    def test_unknown_waf_is_left_to_generic_detection(self):
+        waf, result = self._identify({'Server': 'nginx'})
+        assert result == ([], None)
+        assert waf.genericdetect()
 
 
 class TestAnubisDetection:

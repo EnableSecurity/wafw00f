@@ -279,7 +279,8 @@ class WAFW00F(waftoolsengine):
         try:
             self.attackres, xurl = self.performCheck(self.centralAttack)
         except RequestBlocked:
-            return detected, None
+            # The normal response can still show the name of the WAF
+            self.attackres, xurl = None, None
         for wafvendor in self.checklist:
             self.log.info('Checking for %s' % wafvendor)
             if self.wafdetections[wafvendor](self):
