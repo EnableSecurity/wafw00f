@@ -25,6 +25,36 @@ from wafw00f.manager import load_plugins
 from wafw00f.wafprio import wafdetectionsprio
 
 
+OUTPUT_FORMATS = ('csv', 'json', 'text')
+
+def _resolve_output_format(output, forced=None):
+    if forced:
+        return forced.lower()
+    if output and output != '-':
+        ext = output.rsplit('.', 1)[-1].lower()
+        if ext in OUTPUT_FORMATS:
+            return ext
+    return 'text'
+def _write_results(results, fmt, outfile=None):
+    if outfile is None:
+        outfile = sys.stdout
+    if fmt == 'json':
+        json.dump(results, outfile, indent=2, sort_keys=True)
+    elif fmt == 'csv':
+        csvwriter = csv.writer(outfile, quoting=csv.QUOTE_MINIMAL)
+        count = 0
+        for row in results:
+            if count == 0:
+                header = row.keys()
+                csvwriter.writerow(header)
+                count += 1
+            csvwriter.writerow(row.values())
+    else:
+        outfile.write(os.linesep.join(getTextResults(results)))
+        if outfile is sys.stdout:
+            outfile.write(os.linesep)
+
+
 class WAFW00F(waftoolsengine):
 
     xsstring = r'<script>alert("XSS");</script>'
