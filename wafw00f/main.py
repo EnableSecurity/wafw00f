@@ -436,6 +436,8 @@ def main():
                       default=True, help='Disable ANSI colors in output.')
 
     options, args = parser.parse_args()
+    if options.format and options.format.lower() not in OUTPUT_FORMATS:
+        parser.error('Invalid output format: %s' % options.format)
 
     logging.basicConfig(level=calclogginglevel(options.verbose))
     log = logging.getLogger('wafw00f')
@@ -574,59 +576,16 @@ def main():
         print('[~] Number of requests: %s' % attacker.requestnumber)
     #print table of results
     if len(results) > 0:
-        log.info('Found: %s matches.' % (len(results)))
-    if options.output:
-        if options.output == '-':
-            enableStdOut()
-            if options.format == 'json':
-                json.dump(results, sys.stdout, indent=2, sort_keys=True)
-            elif options.format == 'csv':
-                csvwriter = csv.writer(sys.stdout, delimiter=',', quotechar='"',
-                    quoting=csv.QUOTE_MINIMAL)
-                count = 0
-                for result in results:
-                    if count == 0:
-                        header = result.keys()
-                        csvwriter.writerow(header)
-                        count += 1
-                    csvwriter.writerow([result[key] for key in header])
+        
+        if options.output:
+            fmt = _resolve_output_format(options.output, options.format)
+            if options.output == '-':
+                enableStdOut()
+                _write_results(results, fmt)
             else:
-                print(os.linesep.join(getTextResults(results)))
-        elif options.output.endswith('.json'):
-            log.debug('Exporting data in json format to file: %s' % (options.output))
-            with _open_output(options.output) as outfile:
-                json.dump(results, outfile, indent=2, sort_keys=True)
-        elif options.output.endswith('.csv'):
-            log.debug('Exporting data in csv format to file: %s' % (options.output))
-            with _open_output(options.output) as outfile:
-                csvwriter = csv.writer(outfile, delimiter=',', quotechar='"',
-                    quoting=csv.QUOTE_MINIMAL)
-                count = 0
-                for result in results:
-                    if count == 0:
-                        header = result.keys()
-                        csvwriter.writerow(header)
-                        count += 1
-                    csvwriter.writerow([result[key] for key in header])
-        else:
-            log.debug('Exporting data in text format to file: %s' % (options.output))
-            if options.format == 'json':
+                log.debug('Exporting data in %s format to file: %s' % (fmt, options.output))
                 with _open_output(options.output) as outfile:
-                    json.dump(results, outfile, indent=2, sort_keys=True)
-            elif options.format == 'csv':
-                with _open_output(options.output) as outfile:
-                    csvwriter = csv.writer(outfile, delimiter=',', quotechar='"',
-                        quoting=csv.QUOTE_MINIMAL)
-                    count = 0
-                    for result in results:
-                        if count == 0:
-                            header = result.keys()
-                            csvwriter.writerow(header)
-                            count += 1
-                        csvwriter.writerow([result[key] for key in header])
-            else:
-                with _open_output(options.output) as outfile:
-                    outfile.write(os.linesep.join(getTextResults(results)))
+                    _write_results(results, fmt, outfile)
 
 if __name__ == '__main__':
     version_info = sys.version_info
