@@ -86,8 +86,16 @@ class waftoolsengine:
             else:
                 prepared.url = url
 
-            req = requests.Session().send(prepared, proxies=self.proxies, timeout=self.timeout,
-                    allow_redirects=self.allowredir, verify=False, stream=True)
+            # Keep each response, to use the redirect itself when it cannot be followed
+            received = []
+            prepared.register_hook('response', lambda r, **kwargs: received.append(r))
+            try:
+                req = requests.Session().send(prepared, proxies=self.proxies, timeout=self.timeout,
+                        allow_redirects=self.allowredir, verify=False, stream=True)
+            except ValueError:
+                if not received:
+                    raise
+                req = received[-1]
 
             # Read only up to MAX_RESPONSE_SIZE to avoid hanging on streaming responses
             # (e.g., audio streams) - see issue #246
@@ -105,6 +113,11 @@ class waftoolsengine:
                     self.log.debug('Timeout reached during response body reading')
                     break
             req._content = b''.join(chunks)
+            try:
+                req.text
+            except UnicodeError:
+                # Python has a codec for the charset, but it cannot decode the body
+                req.encoding = 'utf-8'
             self.log.info('Request Succeeded')
             self.log.debug('Headers: %s\n' % req.headers)
             self.log.debug('Content: %s\n' % req.content)
