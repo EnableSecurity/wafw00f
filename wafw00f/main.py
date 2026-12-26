@@ -355,12 +355,18 @@ def getheaders(fn):
     if not os.path.exists(fn):
         logging.getLogger('wafw00f').critical('Headers file "%s" does not exist!' % fn)
         return
-    with io.open(fn, 'r', encoding='utf-8') as f:
-        for line in f.readlines():
-            _t = line.split(':', 1)
-            if len(_t) == 2:
-                h, v = map(lambda x: x.strip(), _t)
-                headers[h] = v
+    try:
+        with io.open(fn, 'r', encoding='utf-8') as f:
+            for line in f.readlines():
+                _t = line.split(':', 1)
+                if len(_t) == 2:
+                    h, v = map(lambda x: x.strip(), _t)
+                    headers[h] = v
+    except (OSError, UnicodeError) as exc:
+        logging.getLogger('wafw00f').critical(
+            'Headers file "%s" could not be read: %s' % (fn, exc)
+        )
+        return
     return headers
 
 class RequestBlocked(Exception):
