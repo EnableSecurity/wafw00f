@@ -172,6 +172,21 @@ class TestGetheaders(unittest.TestCase):
         self.assertIsNone(
             main_mod.getheaders(os.path.join(self.tmp, 'does-not-exist.txt')))
 
+    def test_directory_returns_none(self):
+        self.assertIsNone(main_mod.getheaders(self.tmp))
+
+    def test_invalid_utf8_returns_none(self):
+        path = os.path.join(self.tmp, 'bad-encoding.txt')
+        with open(path, 'wb') as fh:
+            fh.write(b'X-Bad: \xff\n')
+        self.assertIsNone(main_mod.getheaders(path))
+
+    def test_unreadable_file_returns_none(self):
+        path = self._write('X-Ok: 1\n')
+        with mock.patch.object(main_mod.io, 'open',
+                               side_effect=PermissionError('denied')):
+            self.assertIsNone(main_mod.getheaders(path))
+
 
 class TestCliChain(unittest.TestCase):
     """CLI -> getheaders -> PreparedRequest -> -o JSON, send() replaced."""
@@ -253,6 +268,11 @@ class TestCliChain(unittest.TestCase):
         missing = os.path.join(self.tmp, 'nope.txt')
         captured, code, _, _ = self._run_cli(missing, 'missing.json')
         self.assertNotEqual(code, 0, 'missing --headers file must fail')
+        self.assertEqual(captured, [], 'no request should be sent')
+
+    def test_cli_directory_headers_file_fails_without_sending(self):
+        captured, code, _, _ = self._run_cli(self.tmp, 'dir.json')
+        self.assertNotEqual(code, 0, 'directory --headers file must fail')
         self.assertEqual(captured, [], 'no request should be sent')
 
     def test_cli_custom_user_agent_reaches_every_target(self):
