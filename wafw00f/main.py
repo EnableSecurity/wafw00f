@@ -462,12 +462,24 @@ def main():
                     except json.decoder.JSONDecodeError:
                         log.critical('JSON file %s did not contain well-formed JSON', options.input)
                         sys.exit(1)
+                if not isinstance(urls, list) or not all(
+                    isinstance(item, dict) and isinstance(item.get('url'), str)
+                    for item in urls
+                ):
+                    log.critical(
+                        'JSON file %s must contain a list of objects with a "url" element',
+                        options.input,
+                    )
+                    sys.exit(1)
                 log.info('Found: %s urls to check.' %(len(urls)))
                 targets = [ item['url'] for item in urls ]
             elif options.input.endswith('.csv'):
                 columns = defaultdict(list)
                 with open(options.input) as f:
                     reader = csv.DictReader(f)
+                    if 'url' not in (reader.fieldnames or []):
+                        log.critical('CSV file %s must contain a "url" column', options.input)
+                        sys.exit(1)
                     for row in reader:
                         for (k,v) in row.items():
                             columns[k].append(v)
@@ -475,7 +487,7 @@ def main():
             else:
                 with open(options.input) as f:
                     targets = [x for x in f.read().splitlines()]
-        except FileNotFoundError:
+        except OSError:
             log.error('File %s could not be read. No targets loaded.', options.input)
             sys.exit(1)
     else:
