@@ -222,6 +222,39 @@ class TestAnubisDetection:
         assert anubis.is_waf(waf)
 
 
+class TestShieldonDetection:
+    """Tests for Shieldon Firewall detection."""
+
+    @responses.activate
+    def test_detect_shieldon_by_header(self):
+        """The X-Protected-By header on its own should be enough."""
+        responses.add(
+            responses.GET,
+            'https://example.com',
+            headers={'X-Protected-By': 'shieldon.io'},
+            status=200
+        )
+        responses.add(
+            responses.GET,
+            'https://example.com',
+            headers={'X-Protected-By': 'shieldon.io'},
+            status=200
+        )
+        responses.add(
+            responses.GET,
+            'https://example.com',
+            headers={'X-Protected-By': 'shieldon.io'},
+            status=200
+        )
+
+        waf = WAFW00F(target='https://example.com')
+        waf.rq = waf.Request()
+        waf.attackres = waf.Request()
+
+        from wafw00f.plugins import shieldon
+        assert shieldon.is_waf(waf)
+
+
 class TestTestOption:
     """Tests for the -t/--test option."""
 
