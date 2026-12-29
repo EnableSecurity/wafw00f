@@ -204,3 +204,27 @@ class TestPathPreservation:
         assert urls[1].startswith('https://example.com/app/?')
         assert urls[2] == 'https://example.com/app/../../etc/passwd'
         assert waftoolsengine(target='https://example.com').path == '/'
+
+
+class TestResponseCleanup:
+    """Tests that streamed responses do not leak connections."""
+
+    def test_response_and_session_are_closed(self):
+        """The cached body stays readable after the connection is closed."""
+        from unittest.mock import MagicMock, patch
+
+        response = MagicMock()
+        response.iter_content.return_value = [b'Hello ', b'World']
+        response.headers = {}
+        session = MagicMock()
+        session.send.return_value = response
+
+        engine = waftoolsengine(target='https://example.com')
+        with patch(
+            'wafw00f.lib.evillib.requests.Session', return_value=session
+        ):
+            resp = engine.Request()
+
+        assert resp._content == b'Hello World'
+        response.close.assert_called_once_with()
+        session.close.assert_called_once_with()
