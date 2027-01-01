@@ -409,7 +409,7 @@ def main():
 
     logging.basicConfig(level=calclogginglevel(options.verbose))
     log = logging.getLogger('wafw00f')
-    if options.output == '-':
+    if options.output == '-' and not options.list and not options.version:
         disableStdOut()
 
     # Windows based systems do not support ANSI sequences,
