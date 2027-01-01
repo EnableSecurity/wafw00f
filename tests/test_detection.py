@@ -1,5 +1,6 @@
 """Integration tests for WAF detection."""
 
+import re
 import sys
 
 import pytest
@@ -264,3 +265,34 @@ class TestTestOption:
 
         out = capsys.readouterr().out
         assert 'is behind' in out
+
+
+class TestGenericDetection:
+    """Tests for generic detection."""
+
+    @responses.activate
+    def test_lowercase_user_agent_is_removed_for_generic_probe(self):
+        """A lowercase user-agent header must also be dropped for the no-UA probe."""
+        sent_agents = []
+
+        def answer(request):
+            agent = request.headers.get('User-Agent')
+            sent_agents.append(agent)
+            if agent is None:
+                return (403, {'Server': 'nginx'}, 'blocked')
+            return (200, {'Server': 'nginx'}, '<html><body>Hello World</body></html>')
+
+        responses.add_callback(
+            responses.GET,
+            re.compile(r'https://example\.com/.*'),
+            callback=answer
+        )
+
+        waf = WAFW00F(
+            target='https://example.com/',
+            extraheaders={'user-agent': 'CustomUA/1.0'}
+        )
+        waf.identwaf()
+
+        assert waf.genericdetect()
+        assert sent_agents.count(None) == 1
