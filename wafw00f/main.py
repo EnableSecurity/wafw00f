@@ -31,10 +31,11 @@ def _resolve_output_format(output, forced=None):
     if forced:
         return forced.lower()
     if output and output != '-':
-        ext = output.rsplit('.', 1)[-1].lower()
-        if ext in OUTPUT_FORMATS:
-            return ext
+        for fmt in OUTPUT_FORMATS:
+            if output.lower().endswith('.' + fmt):
+                return fmt
     return 'text'
+
 def _write_results(results, fmt, outfile=None):
     if outfile is None:
         outfile = sys.stdout
@@ -48,11 +49,12 @@ def _write_results(results, fmt, outfile=None):
                 header = row.keys()
                 csvwriter.writerow(header)
                 count += 1
-            csvwriter.writerow(row.values())
+            # Records do not all have the same key order, so follow the header
+            csvwriter.writerow([row[key] for key in header])
     else:
         outfile.write(os.linesep.join(getTextResults(results)))
         if outfile is sys.stdout:
-            outfile.write(os.linesep)
+            outfile.write('\n')
 
 
 class WAFW00F(waftoolsengine):
@@ -597,16 +599,16 @@ def main():
         return
     #print table of results
     if len(results) > 0:
-        
-        if options.output:
-            fmt = _resolve_output_format(options.output, options.format)
-            if options.output == '-':
-                enableStdOut()
-                _write_results(results, fmt)
-            else:
-                log.debug('Exporting data in %s format to file: %s' % (fmt, options.output))
-                with _open_output(options.output) as outfile:
-                    _write_results(results, fmt, outfile)
+        log.info('Found: %s matches.' % (len(results)))
+    if options.output:
+        fmt = _resolve_output_format(options.output, options.format)
+        if options.output == '-':
+            enableStdOut()
+            _write_results(results, fmt)
+        else:
+            log.debug('Exporting data in %s format to file: %s' % (fmt, options.output))
+            with _open_output(options.output) as outfile:
+                _write_results(results, fmt, outfile)
 
 if __name__ == '__main__':
     version_info = sys.version_info
