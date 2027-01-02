@@ -18,23 +18,23 @@ def is_waf(self):
 
 
 def check_schema_01(self):
-    if self.matchContent(r'pk.?Security.?Module'):
-        return True
-
-    if self.matchContent(r'Security.Alert'):
-        return True
-
-    return False
-
-
-def check_schema_02(self):
-    if not self.matchContent(r'As this could be a potential hack attack'):
+    if not self.matchContent(r'pk.?Security.?Module'):
         return False
 
-    if not self.matchContent(r'A safety critical (call|request) was (detected|discovered) and blocked'):
-        return False
-
-    if not self.matchContent(r'maximum number of reloads per minute and prevented access'):
+    if not self.matchContent(r'Security.Alert'):
         return False
 
     return True
+
+
+def check_schema_02(self):
+    if self.matchContent(r'As this could be a potential hack attack'):
+        return True
+
+    if self.matchContent(r'A safety.critical (call|request) was (detected|discovered) and blocked'):
+        return True
+
+    if self.matchContent(r'maximum number of reloads per minute and prevented access'):
+        return True
+
+    return False
