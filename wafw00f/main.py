@@ -317,17 +317,13 @@ def buildResultRecord(url, waf, evil_url=None):
     return result
 
 def getTextResults(res=[]):
-    # leaving out some space for future possibilities of newer columns
-    # newer columns can be added to this tuple below
-    keys = ('detected')
-    res = [({key: ba[key] for key in ba if key not in keys}) for ba in res]
-    rows = []
-    for dk in res:
-        p = [str(x) for _, x in dk.items()]
-        rows.append(p)
-    for m in rows:
-        m[1] = '%s (%s)' % (m[1], m[2])
-        m.pop()
+    # Each row has two columns: the target URL and "Firewall (Manufacturer)".
+    # Columns are picked by key, not by position, so a new field in the result
+    # record (like trigger_url) cannot shift them. trigger_url stays in csv/json.
+    rows = [
+        [str(r['url']), '%s (%s)' % (r['firewall'], r['manufacturer'])]
+        for r in res
+    ]
     if not rows:
         # No target produced a result, so there is no column width to compute.
         return []
