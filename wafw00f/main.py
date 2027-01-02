@@ -492,7 +492,7 @@ def main():
             sys.exit(1)
     results = []
     for target in targets:
-        if not target.startswith('http'):
+        if not target.lower().startswith(('http://', 'https://')):
             log.info('The url %s should start with http:// or https:// .. fixing (might make this unusable)' % target)
             target = 'https://' + target
         print('[*] Checking %s' % target)
