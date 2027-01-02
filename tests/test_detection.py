@@ -1,5 +1,6 @@
 """Integration tests for WAF detection."""
 
+import re
 import sys
 
 import pytest
@@ -264,3 +265,38 @@ class TestTestOption:
 
         out = capsys.readouterr().out
         assert 'is behind' in out
+
+    @responses.activate
+    def test_test_option_checks_every_target(self, monkeypatch, capsys):
+        """Test that -t goes on to the targets after the first one."""
+        responses.add(
+            responses.GET,
+            re.compile(r'https://one\.example\.com/.*'),
+            headers={'Server': 'cloudflare'},
+            status=200
+        )
+        responses.add(
+            responses.GET,
+            re.compile(r'https://two\.example\.com/.*'),
+            headers={'Server': 'nginx'},
+            status=200
+        )
+
+        self._run(monkeypatch, ['-t', 'Cloudflare (Cloudflare Inc.)',
+                                'https://one.example.com', 'https://two.example.com'])
+
+        out = capsys.readouterr().out
+        assert out.count('is behind') == 1
+        assert 'was not detected on https://two.example.com' in out
+
+    @responses.activate
+    def test_test_option_reports_unknown_waf_once(self, monkeypatch, capsys):
+        """Test that an unknown WAF name is reported once, not for every target."""
+        responses.add(responses.GET, re.compile(r'https://(one|two)\.example\.com/.*'), status=200)
+
+        self._run(monkeypatch, ['-t', 'No Such WAF',
+                                'https://one.example.com', 'https://two.example.com'])
+
+        out = capsys.readouterr().out
+        assert out.count('was not found in our list') == 1
+        assert 'Checking https://two.example.com' not in out
