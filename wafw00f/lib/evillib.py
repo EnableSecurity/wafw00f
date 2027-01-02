@@ -86,25 +86,48 @@ class waftoolsengine:
             else:
                 prepared.url = url
 
-            req = requests.Session().send(prepared, proxies=self.proxies, timeout=self.timeout,
-                    allow_redirects=self.allowredir, verify=False, stream=True)
+            session = requests.Session()
+            req = None
+            # Keep each response, to use the redirect itself when it cannot be followed
+            received = []
+            prepared.register_hook('response', lambda r, **kwargs: received.append(r))
+            try:
+                try:
+                    req = session.send(prepared, proxies=self.proxies, timeout=self.timeout,
+                            allow_redirects=self.allowredir, verify=False, stream=True)
+                except ValueError:
+                    if not received:
+                        raise
+                    req = received[-1]
 
-            # Read only up to MAX_RESPONSE_SIZE to avoid hanging on streaming responses
-            # (e.g., audio streams) - see issue #246
-            # Also enforce timeout during reading to handle slow streaming servers
-            chunks = []
-            bytes_read = 0
-            start_time = time.time()
-            for chunk in req.iter_content(chunk_size=8192):
-                chunks.append(chunk)
-                bytes_read += len(chunk)
-                if bytes_read >= MAX_RESPONSE_SIZE:
-                    break
-                # Check if we've exceeded the timeout during reading
-                if time.time() - start_time > self.timeout:
-                    self.log.debug('Timeout reached during response body reading')
-                    break
-            req._content = b''.join(chunks)
+                # Read only up to MAX_RESPONSE_SIZE to avoid hanging on streaming responses
+                # (e.g., audio streams) - see issue #246
+                # Also enforce timeout during reading to handle slow streaming servers
+                chunks = []
+                bytes_read = 0
+                start_time = time.time()
+                for chunk in req.iter_content(chunk_size=8192):
+                    chunks.append(chunk)
+                    bytes_read += len(chunk)
+                    if bytes_read >= MAX_RESPONSE_SIZE:
+                        break
+                    # Check if we've exceeded the timeout during reading
+                    if time.time() - start_time > self.timeout:
+                        self.log.debug('Timeout reached during response body reading')
+                        break
+                req._content = b''.join(chunks)
+            finally:
+                # The body we need is cached in req._content above. Close the
+                # response and session so the connection is released, including
+                # when reading stopped early at the size or timeout limit.
+                if req is not None:
+                    req.close()
+                session.close()
+            try:
+                req.text
+            except UnicodeError:
+                # Python has a codec for the charset, but it cannot decode the body
+                req.encoding = 'utf-8'
             self.log.info('Request Succeeded')
             self.log.debug('Headers: %s\n' % req.headers)
             self.log.debug('Content: %s\n' % req.content)

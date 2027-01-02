@@ -1,8 +1,10 @@
 """Integration tests for WAF detection."""
 
+import re
 import sys
 
 import pytest
+import requests
 import responses
 from wafw00f.main import WAFW00F, main
 
@@ -134,6 +136,40 @@ class TestAWSWAFDetection:
         assert awswaf.is_waf(waf)
 
 
+class TestShieldonDetection:
+    """Tests for Shieldon Firewall detection."""
+
+    @responses.activate
+    def test_detect_shieldon_by_header(self):
+        """Test detecting Shieldon by X-Protected-By header.
+
+        Regression test: the matchHeader call in shieldon.py previously had
+        its arguments swapped (a regex meant for the header value sat in the
+        header-name slot, which matchHeader treats as a literal dict key),
+        so this header-based signature could never fire regardless of what
+        the server actually sent.
+        """
+        responses.add(
+            responses.GET,
+            'https://example.com',
+            headers={'X-Protected-By': 'shieldon.io'},
+            status=200
+        )
+        responses.add(
+            responses.GET,
+            'https://example.com',
+            headers={'X-Protected-By': 'shieldon.io'},
+            status=200
+        )
+
+        waf = WAFW00F(target='https://example.com')
+        waf.rq = waf.Request()
+        waf.attackres = waf.Request()
+
+        from wafw00f.plugins import shieldon
+        assert shieldon.is_waf(waf)
+
+
 class TestNoWAFDetection:
     """Tests for when no WAF is detected."""
 
@@ -164,6 +200,31 @@ class TestNoWAFDetection:
         assert not cloudflare.is_waf(waf)
         assert not fastly.is_waf(waf)
         assert not awswaf.is_waf(waf)
+
+
+class TestBlockedAttackRequest:
+    """The connection is closed when the attack is sent."""
+
+    def _identify(self, headers):
+        def answer(request):
+            if 'passwd' in request.url:
+                raise requests.exceptions.ConnectionError('Connection reset by peer')
+            return 200, headers, 'Hello World'
+
+        responses.add_callback(responses.GET, 'https://example.com/', callback=answer)
+        waf = WAFW00F(target='https://example.com/')
+        return waf, waf.identwaf(findall=True)
+
+    @responses.activate
+    def test_waf_of_normal_response_is_identified(self):
+        _, result = self._identify({'Server': 'cloudflare', 'CF-RAY': '1234567890abcdef-LAX'})
+        assert result == (['Cloudflare (Cloudflare Inc.)'], None)
+
+    @responses.activate
+    def test_unknown_waf_is_left_to_generic_detection(self):
+        waf, result = self._identify({'Server': 'nginx'})
+        assert result == ([], None)
+        assert waf.genericdetect()
 
 
 class TestAnubisDetection:
@@ -264,3 +325,69 @@ class TestTestOption:
 
         out = capsys.readouterr().out
         assert 'is behind' in out
+
+    @responses.activate
+    def test_test_option_checks_every_target(self, monkeypatch, capsys):
+        """Test that -t goes on to the targets after the first one."""
+        responses.add(
+            responses.GET,
+            re.compile(r'https://one\.example\.com/.*'),
+            headers={'Server': 'cloudflare'},
+            status=200
+        )
+        responses.add(
+            responses.GET,
+            re.compile(r'https://two\.example\.com/.*'),
+            headers={'Server': 'nginx'},
+            status=200
+        )
+
+        self._run(monkeypatch, ['-t', 'Cloudflare (Cloudflare Inc.)',
+                                'https://one.example.com', 'https://two.example.com'])
+
+        out = capsys.readouterr().out
+        assert out.count('is behind') == 1
+        assert 'was not detected on https://two.example.com' in out
+
+    @responses.activate
+    def test_test_option_reports_unknown_waf_once(self, monkeypatch, capsys):
+        """Test that an unknown WAF name is reported once, not for every target."""
+        responses.add(responses.GET, re.compile(r'https://(one|two)\.example\.com/.*'), status=200)
+
+        self._run(monkeypatch, ['-t', 'No Such WAF',
+                                'https://one.example.com', 'https://two.example.com'])
+
+        out = capsys.readouterr().out
+        assert out.count('was not found in our list') == 1
+        assert 'Checking https://two.example.com' not in out
+
+
+class TestGenericDetection:
+    """Tests for generic detection."""
+
+    @responses.activate
+    def test_lowercase_user_agent_is_removed_for_generic_probe(self):
+        """A lowercase user-agent header must also be dropped for the no-UA probe."""
+        sent_agents = []
+
+        def answer(request):
+            agent = request.headers.get('User-Agent')
+            sent_agents.append(agent)
+            if agent is None:
+                return (403, {'Server': 'nginx'}, 'blocked')
+            return (200, {'Server': 'nginx'}, '<html><body>Hello World</body></html>')
+
+        responses.add_callback(
+            responses.GET,
+            re.compile(r'https://example\.com/.*'),
+            callback=answer
+        )
+
+        waf = WAFW00F(
+            target='https://example.com/',
+            extraheaders={'user-agent': 'CustomUA/1.0'}
+        )
+        waf.identwaf()
+
+        assert waf.genericdetect()
+        assert sent_agents.count(None) == 1

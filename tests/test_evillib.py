@@ -79,6 +79,43 @@ class TestWafToolsEngine:
         assert resp.text == test_content
 
 
+class TestMalformedResponses:
+    """Tests for responses that requests fails to parse."""
+
+    @pytest.mark.parametrize('location', ['/caf\xe9', 'http://[bad'])
+    @pytest.mark.parametrize('redir', [True, False])
+    @responses.activate
+    def test_unfollowable_redirect_is_returned(self, location, redir):
+        """Test the redirect itself is returned when Location is malformed."""
+        responses.add(
+            responses.GET,
+            'https://example.com',
+            headers={'Location': location, 'Server': 'cloudflare'},
+            status=302
+        )
+
+        engine = waftoolsengine(target='https://example.com', redir=redir)
+        resp = engine.Request()
+
+        assert resp.status_code == 302
+        assert resp.headers['Server'] == 'cloudflare'
+
+    @responses.activate
+    def test_unusable_charset_is_ignored(self):
+        """Test the body is readable when the charset cannot decode it."""
+        responses.add(
+            responses.GET,
+            'https://example.com',
+            body='Hello World',
+            content_type='text/html; charset=undefined'
+        )
+
+        engine = waftoolsengine(target='https://example.com')
+        resp = engine.Request()
+
+        assert resp.text == 'Hello World'
+
+
 class TestResponseSizeLimit:
     """Tests for the response size limiting feature."""
 
@@ -204,3 +241,27 @@ class TestPathPreservation:
         assert urls[1].startswith('https://example.com/app/?')
         assert urls[2] == 'https://example.com/app/../../etc/passwd'
         assert waftoolsengine(target='https://example.com').path == '/'
+
+
+class TestResponseCleanup:
+    """Tests that streamed responses do not leak connections."""
+
+    def test_response_and_session_are_closed(self):
+        """The cached body stays readable after the connection is closed."""
+        from unittest.mock import MagicMock, patch
+
+        response = MagicMock()
+        response.iter_content.return_value = [b'Hello ', b'World']
+        response.headers = {}
+        session = MagicMock()
+        session.send.return_value = response
+
+        engine = waftoolsengine(target='https://example.com')
+        with patch(
+            'wafw00f.lib.evillib.requests.Session', return_value=session
+        ):
+            resp = engine.Request()
+
+        assert resp._content == b'Hello World'
+        response.close.assert_called_once_with()
+        session.close.assert_called_once_with()

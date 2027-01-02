@@ -159,8 +159,9 @@ class WAFW00F(waftoolsengine):
         try:
             # Testing for no user-agent response. Detects almost all WAFs out there.
             resp1, _ = self.performCheck(self.normalRequest)
-            if 'User-Agent' in self.headers:
-                self.headers.pop('User-Agent')  # Deleting the user-agent key from object not dict.
+            for header in list(self.headers):
+                if header.lower() == 'user-agent':
+                    self.headers.pop(header)
             resp3 = self.customRequest(headers=self.headers)
             if resp3 is not None and resp1 is not None:
                 if resp1.status_code != resp3.status_code:
@@ -309,7 +310,8 @@ class WAFW00F(waftoolsengine):
         try:
             self.attackres, xurl = self.performCheck(self.centralAttack)
         except RequestBlocked:
-            return detected, None
+            # The normal response can still show the name of the WAF
+            self.attackres, xurl = None, None
         for wafvendor in self.checklist:
             self.log.info('Checking for %s' % wafvendor)
             if self.wafdetections[wafvendor](self):
@@ -347,17 +349,13 @@ def buildResultRecord(url, waf, evil_url=None):
     return result
 
 def getTextResults(res=[]):
-    # leaving out some space for future possibilities of newer columns
-    # newer columns can be added to this tuple below
-    keys = ('detected')
-    res = [({key: ba[key] for key in ba if key not in keys}) for ba in res]
-    rows = []
-    for dk in res:
-        p = [str(x) for _, x in dk.items()]
-        rows.append(p)
-    for m in rows:
-        m[1] = '%s (%s)' % (m[1], m[2])
-        m.pop()
+    # Each row has two columns: the target URL and "Firewall (Manufacturer)".
+    # Columns are picked by key, not by position, so a new field in the result
+    # record (like trigger_url) cannot shift them. trigger_url stays in csv/json.
+    rows = [
+        [str(r['url']), '%s (%s)' % (r['firewall'], r['manufacturer'])]
+        for r in res
+    ]
     if not rows:
         # No target produced a result, so there is no column width to compute.
         return []
@@ -385,12 +383,18 @@ def getheaders(fn):
     if not os.path.exists(fn):
         logging.getLogger('wafw00f').critical('Headers file "%s" does not exist!' % fn)
         return
-    with io.open(fn, 'r', encoding='utf-8') as f:
-        for line in f.readlines():
-            _t = line.split(':', 1)
-            if len(_t) == 2:
-                h, v = map(lambda x: x.strip(), _t)
-                headers[h] = v
+    try:
+        with io.open(fn, 'r', encoding='utf-8') as f:
+            for line in f.readlines():
+                _t = line.split(':', 1)
+                if len(_t) == 2:
+                    h, v = map(lambda x: x.strip(), _t)
+                    headers[h] = v
+    except (OSError, UnicodeError) as exc:
+        logging.getLogger('wafw00f').critical(
+            'Headers file "%s" could not be read: %s' % (fn, exc)
+        )
+        return
     return headers
 
 class RequestBlocked(Exception):
@@ -441,7 +445,7 @@ def main():
 
     logging.basicConfig(level=calclogginglevel(options.verbose))
     log = logging.getLogger('wafw00f')
-    if options.output == '-':
+    if options.output == '-' and not options.list and not options.version:
         disableStdOut()
 
     # Windows based systems do not support ANSI sequences,
@@ -494,12 +498,24 @@ def main():
                     except json.decoder.JSONDecodeError:
                         log.critical('JSON file %s did not contain well-formed JSON', options.input)
                         sys.exit(1)
+                if not isinstance(urls, list) or not all(
+                    isinstance(item, dict) and isinstance(item.get('url'), str)
+                    for item in urls
+                ):
+                    log.critical(
+                        'JSON file %s must contain a list of objects with a "url" element',
+                        options.input,
+                    )
+                    sys.exit(1)
                 log.info('Found: %s urls to check.' %(len(urls)))
                 targets = [ item['url'] for item in urls ]
             elif options.input.endswith('.csv'):
                 columns = defaultdict(list)
                 with open(options.input) as f:
                     reader = csv.DictReader(f)
+                    if 'url' not in (reader.fieldnames or []):
+                        log.critical('CSV file %s must contain a "url" column', options.input)
+                        sys.exit(1)
                     for row in reader:
                         for (k,v) in row.items():
                             columns[k].append(v)
@@ -507,7 +523,7 @@ def main():
             else:
                 with open(options.input) as f:
                     targets = [x for x in f.read().splitlines()]
-        except FileNotFoundError:
+        except OSError:
             log.error('File %s could not be read. No targets loaded.', options.input)
             sys.exit(1)
     else:
@@ -524,7 +540,7 @@ def main():
             sys.exit(1)
     results = []
     for target in targets:
-        if not target.startswith('http'):
+        if not target.lower().startswith(('http://', 'https://')):
             log.info('The url %s should start with http:// or https:// .. fixing (might make this unusable)' % target)
             target = 'https://' + target
         print('[*] Checking %s' % target)
@@ -555,7 +571,9 @@ def main():
                     print('[-] WAF %s was not detected on %s' % (options.test, target))
             else:
                 print('[-] WAF %s was not found in our list\r\nUse the --list option to see what is available' % options.test)
-            return
+                return
+            # Go on to the next target instead of stopping after the first one
+            continue
         waf, xurl = attacker.identwaf(options.findall)
         log.info('Identified WAF: %s' % waf)
         if len(waf) > 0:
@@ -574,6 +592,9 @@ def main():
                 print('[-] No WAF detected by the generic detection')
                 results.append(buildResultRecord(target, None, None))
         print('[~] Number of requests: %s' % attacker.requestnumber)
+    if options.test:
+        # -t prints its verdict for each target above and has no results to export
+        return
     #print table of results
     if len(results) > 0:
         
