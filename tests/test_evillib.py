@@ -79,6 +79,43 @@ class TestWafToolsEngine:
         assert resp.text == test_content
 
 
+class TestMalformedResponses:
+    """Tests for responses that requests fails to parse."""
+
+    @pytest.mark.parametrize('location', ['/caf\xe9', 'http://[bad'])
+    @pytest.mark.parametrize('redir', [True, False])
+    @responses.activate
+    def test_unfollowable_redirect_is_returned(self, location, redir):
+        """Test the redirect itself is returned when Location is malformed."""
+        responses.add(
+            responses.GET,
+            'https://example.com',
+            headers={'Location': location, 'Server': 'cloudflare'},
+            status=302
+        )
+
+        engine = waftoolsengine(target='https://example.com', redir=redir)
+        resp = engine.Request()
+
+        assert resp.status_code == 302
+        assert resp.headers['Server'] == 'cloudflare'
+
+    @responses.activate
+    def test_unusable_charset_is_ignored(self):
+        """Test the body is readable when the charset cannot decode it."""
+        responses.add(
+            responses.GET,
+            'https://example.com',
+            body='Hello World',
+            content_type='text/html; charset=undefined'
+        )
+
+        engine = waftoolsengine(target='https://example.com')
+        resp = engine.Request()
+
+        assert resp.text == 'Hello World'
+
+
 class TestResponseSizeLimit:
     """Tests for the response size limiting feature."""
 
